@@ -36,6 +36,7 @@ RowLayout {
 
     property string _chartTitle:        ""
     readonly property var _seriesColors: ["#21be2b", "#c62828", "#1565c0", "#f9a825", "#6a1b9a", "#00838f"]
+    property var _seriesPool:           []
     property var _legendModel:          []
 
     Component {
@@ -91,17 +92,40 @@ RowLayout {
         }
     }
 
-    function axisIndexChanged() {
-        while (chart.seriesList.length > 0) {
-            var s = chart.seriesList[0]
-            chart.removeSeries(s)
-            s.destroy()
+    function _chartHasSeries(series) {
+        for (var i = 0; i < chart.seriesList.length; i++) {
+            if (chart.seriesList[i] === series) {
+                return true
+            }
         }
+        return false
+    }
+
+    function axisIndexChanged() {
+        var plotCount = axis[_currentAxis].plot.length
+
+        while (_seriesPool.length < plotCount) {
+            _seriesPool.push(lineSeriesComponent.createObject(chart))
+        }
+
+        while (chart.seriesList.length > plotCount) {
+            // Do not destroy removed series. QtGraphs can keep internal
+            // references to them until the next updatePolish() pass.
+            var series = chart.seriesList[chart.seriesList.length - 1]
+            series.clear()
+            chart.removeSeries(series)
+        }
+
         var legendItems = []
         axis[_currentAxis].plot.forEach(function(e, idx) {
             var color = _seriesColors[idx % _seriesColors.length]
-            var series = lineSeriesComponent.createObject(chart, {name: e.name, color: color})
-            chart.addSeries(series)
+            var series = _seriesPool[idx]
+            series.clear()
+            series.name = e.name
+            series.color = color
+            if (!_chartHasSeries(series)) {
+                chart.addSeries(series)
+            }
             legendItems.push({name: e.name, color: color})
         })
         _legendModel = legendItems
